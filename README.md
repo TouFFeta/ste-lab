@@ -37,7 +37,15 @@ Simulateur interactif hors ligne de la platine d'expérimentation électronique 
 
 ```text
 ste-lab/
-├── index.html                    # Application autonome (HTML/CSS/JS intégrés)
+├── index.html                    # Point d'entrée avec détection PC / Mobile
+├── css/
+│   ├── base.css                  # Design system Atelier Industriel partagé
+│   ├── desktop.css               # Station 3 colonnes pour PC & tablette
+│   └── mobile.css                # Interface tactile à onglets & plateau zoomable
+├── js/
+│   ├── catalog.js                # Catalogue des dipôles STE & symboles IEC 60617
+│   ├── solver.js                 # Solveur MNA temps réel & analyseur topologique
+│   └── app.js                    # Contrôleur platine, cordons & instruments
 ├── lancer_simulateur_leybold.bat # Lanceur rapide Windows hors ligne
 ├── assets/
 │   └── logo.jpg                  # Logo du projet

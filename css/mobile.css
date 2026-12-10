@@ -1,0 +1,254 @@
+/* STE-Lab — Architecture Mobile dédiée (onglets, zoom tactile, zéro gêne des fils) */
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.desktop-only { display: none !important; }
+.mobile-only { display: flex; }
+
+header {
+  position: relative;
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.brand-sub { display: none; }
+.brand-title { font-size: 13px; }
+
+.toolbar {
+  width: 100%;
+  gap: 5px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.btn, .select-input {
+  font-size: 11px;
+  padding: 6px 9px;
+  flex-shrink: 0;
+}
+
+.mobile-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(18, 22, 29, 0.94);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  position: sticky;
+  top: 0;
+  z-index: 34;
+  backdrop-filter: blur(10px);
+}
+
+.mob-dmm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #a7c49f;
+  color: #0f1d11;
+  font-family: "Consolas", monospace;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid #2b3442;
+}
+
+.mob-dmm-ideal {
+  font-family: "Consolas", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #93b7d8;
+  background: #172330;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid #2e4359;
+}
+
+.mobile-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px 8px 2px 8px;
+  background: transparent;
+}
+
+.mob-tab-btn {
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 8px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.mob-tab-btn.active {
+  background: var(--accent-blue);
+  color: #ffffff;
+  border-color: #60a5fa;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.4);
+}
+
+.workspace {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  padding: 8px;
+  gap: 10px;
+}
+
+.library-panel, .stage-container, .instruments-panel, .panel, .inst-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body[data-mob-tab="board"] .instruments-panel { display: none; }
+body[data-mob-tab="psu"] .stage-container,
+body[data-mob-tab="psu"] .library-panel,
+body[data-mob-tab="psu"] #scopeCard { display: none; }
+body[data-mob-tab="scope"] .stage-container,
+body[data-mob-tab="scope"] .library-panel,
+body[data-mob-tab="scope"] #psuCard,
+body[data-mob-tab="scope"] #dmmCard { display: none; }
+
+.stage-container { order: 1; gap: 8px; }
+.library-panel { order: 2; }
+.instruments-panel { order: 3; grid-template-columns: minmax(0, 1fr); }
+
+.status-strip {
+  max-width: 100%;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.mobile-board-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mob-cord-group {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.board-scroll-viewport {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  justify-content: flex-start;
+  border-radius: 12px;
+  padding-bottom: 4px;
+}
+
+.board-scroll-viewport.fit-view {
+  justify-content: center;
+  overflow-x: hidden;
+}
+
+.board-scroll-viewport .leybold-chassis-wrap {
+  width: 560px;
+  min-width: 560px;
+  max-width: none;
+  flex-shrink: 0;
+}
+
+.board-scroll-viewport.fit-view .leybold-chassis-wrap {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.leybold-chassis {
+  padding: 24px 18px 20px 18px;
+}
+
+.board-header-label, .board-footer-label {
+  font-size: 9px;
+  left: 26px;
+  right: 26px;
+  white-space: nowrap;
+}
+
+.board-grid { gap: 8px; }
+
+.socket {
+  width: 12px;
+  height: 12px;
+}
+.socket::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.board-scroll-viewport.fit-view .leybold-chassis {
+  padding: 18px 10px 15px 10px;
+}
+.board-scroll-viewport.fit-view .board-grid { gap: 5px; }
+.board-scroll-viewport.fit-view .socket { width: 9px; height: 9px; }
+.board-scroll-viewport.fit-view .board-header-label,
+.board-scroll-viewport.fit-view .board-footer-label { font-size: 7.5px; left: 20px; right: 20px; }
+
+.cables-svg {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.inspector-bar {
+  max-width: 100%;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+
+.library-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  max-height: none;
+  padding-bottom: 6px;
+  gap: 12px;
+}
+
+.lib-group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.lib-grid {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+}
+
+.lib-item {
+  min-width: 86px;
+  flex-shrink: 0;
+  padding: 7px 6px;
+}
+
+.custom-res-box { min-width: 170px; }
+.lcd-value { font-size: 20px; }

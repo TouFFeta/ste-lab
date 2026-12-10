@@ -1,0 +1,12 @@
+/* STE-Lab — Feuille de style PC / Tablette */
+.mobile-only { display: none !important; }
+.desktop-only { display: inline-flex; }
+
+@media (max-width: 1200px) {
+  .workspace { grid-template-columns: 240px 1fr; }
+  .instruments-panel {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  }
+}
