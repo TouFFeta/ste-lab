@@ -167,3 +167,39 @@
 @media (prefers-reduced-motion:reduce) {
   .mob-tab-btn, .panel, .inst-card { transition:none !important; }
 }
+
+/* Hotfix: override sticky top from legacy mobile.css.
+   A fixed bottom navigation must keep intrinsic height, not fill the viewport. */
+@media (max-width: 820px) {
+  .mobile-tabs {
+    position: fixed !important;
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-rows: max-content !important;
+    align-items: center !important;
+    justify-items: stretch !important;
+    align-content: end !important;
+    box-sizing: border-box !important;
+  }
+  .mobile-tabs > .mob-tab-btn {
+    position: static !important;
+    display: flex !important;
+    width: 100% !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px !important;
+    align-self: center !important;
+    justify-self: stretch !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+}
