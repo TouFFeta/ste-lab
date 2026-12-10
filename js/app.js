@@ -1132,7 +1132,7 @@ const scopeCanvas = document.getElementById("scopeCanvas");
       const nextMobile = !window.__STE_IS_MOBILE;
       window.__STE_IS_MOBILE = nextMobile;
       const link = document.getElementById("deviceStylesheet");
-      if (link) link.href = nextMobile ? "css/mobile.css" : "css/desktop.css";
+      if (link) link.href = nextMobile ? "css/mobile.css?v=3" : "css/desktop.css?v=3";
       viewModeBtn.textContent = nextMobile ? "🖥️ Vue PC" : "📱 Vue Mobile";
       setTimeout(() => {
         updateSocketCoordinates();
