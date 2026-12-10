@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/desktop.css?v=5" media="(min-width: 821px)" id="desktopStylesheet" />
   <link rel="stylesheet" href="css/mobile.css?v=5" media="(max-width: 820px)" id="mobileStylesheet" />
   <link rel="stylesheet" href="css/precision-studio.css?v=1" />
+  <link rel="stylesheet" href="css/mobile-stitch.css?v=1" media="(max-width: 820px)" />
   <script>
     window.__STE_IS_MOBILE = window.matchMedia("(max-width: 820px)").matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     if (window.__STE_IS_MOBILE) document.addEventListener("DOMContentLoaded", () => document.querySelector(".tools-menu")?.removeAttribute("open"));
@@ -70,9 +71,10 @@
 </div>
 
 <nav class="mobile-tabs mobile-only" aria-label="Navigation mobile">
-  <button class="mob-tab-btn active" data-tab="board">🔌 Platine</button>
-  <button class="mob-tab-btn" data-tab="psu">⚡ Alim &amp; DMM</button>
-  <button class="mob-tab-btn" data-tab="scope">📈 Oscillo</button>
+  <button class="mob-tab-btn active" data-tab="board" aria-label="Afficher la platine">▦<span>Platine</span></button>
+  <button class="mob-tab-btn" data-tab="components" aria-label="Afficher les composants">⌘<span>Composants</span></button>
+  <button class="mob-tab-btn" data-tab="instruments" aria-label="Afficher les instruments">◉<span>Instruments</span></button>
+  <button class="mob-tab-btn" data-tab="tools" aria-label="Afficher les outils">⚙<span>Outils</span></button>
 </nav>
 
 <div class="workspace">
@@ -81,6 +83,10 @@
       <span>Modules STE</span>
       <span style="font-size:10px;color:#4cd7f6">IEC 60617 · Toucher ou glisser</span>
     </div>
+    <label class="mobile-library-search mobile-only" for="mobileLibrarySearch">
+      <span aria-hidden="true">⌕</span>
+      <input id="mobileLibrarySearch" type="search" placeholder="Rechercher un composant…" autocomplete="off" />
+    </label>
     <div class="library-scroll" id="libraryContainer"></div>
   </aside>
 
@@ -253,5 +259,6 @@
 <script defer src="js/catalog.js?v=5"></script>
 <script defer src="js/solver.js?v=5"></script>
 <script defer src="js/app.js?v=5"></script>
+<script defer src="js/mobile-nav.js?v=1"></script>
 </body>
 </html>
