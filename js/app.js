@@ -911,6 +911,7 @@ function renderLibrary() {
   }
 
   let lastTickTs = 0;
+  let shouldKeepAnimating = false;
   function tick(now = 0) {
     const minFrameMs = window.__STE_IS_MOBILE ? 42 : 16;
     if (!document.hidden && (now - lastTickTs >= minFrameMs)) {
@@ -922,6 +923,7 @@ function renderLibrary() {
         if (t === "capacitor" || t === "capacitor_np" || t === "inductor") { hasReactive = true; break; }
       }
       const needSim = !isDc || hasReactive || state.topoDirty || state.simDirty || state.steadyFrames < 3;
+      shouldKeepAnimating = needSim;
 
       if (needSim) {
         const dt = (state.scope.timeMsDiv / 1000) * 0.12;
@@ -990,7 +992,15 @@ function renderLibrary() {
         }
       }
     }
-    requestAnimationFrame(tick);
+    // Pause le cycle rapide lorsque le montage est stable : un réveil lent suffit
+    // pour détecter les changements d'état, sans faire tourner le téléphone à vide.
+    if (document.hidden) {
+      window.setTimeout(() => requestAnimationFrame(tick), 1000);
+    } else if (shouldKeepAnimating) {
+      requestAnimationFrame(tick);
+    } else {
+      window.setTimeout(() => requestAnimationFrame(tick), window.__STE_IS_MOBILE ? 220 : 350);
+    }
   }
 
   document.getElementById("psuPowerBtn").addEventListener("click", (e) => {
