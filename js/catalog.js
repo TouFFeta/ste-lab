@@ -1,7 +1,6 @@
-(function() {
-  "use strict";
+"use strict";
 
-  const MODULE_GROUPS = [
+const MODULE_GROUPS = [
     {
       title: "Liaisons & Commandes",
       items: [

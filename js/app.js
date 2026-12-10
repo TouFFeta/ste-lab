@@ -1,4 +1,3 @@
-(() => {
 const BASE_NODES = [];
   for (let i = 0; i < 24; i++) BASE_NODES.push("B:" + i);
   ["J:PSU+", "J:PSU-", "J:DMM+", "J:DMM-", "J:OSC_CH1", "J:OSC_CH2", "J:OSC_GND"].forEach(j => BASE_NODES.push(j));
@@ -1148,4 +1147,3 @@ const scopeCanvas = document.getElementById("scopeCanvas");
   renderBoard();
   loadPreset("divider");
   requestAnimationFrame(tick);
-})();
