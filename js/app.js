@@ -878,27 +878,33 @@ function renderLibrary() {
     scopeCtx.fillStyle = "#080d12";
     scopeCtx.fillRect(0, 0, w, h);
 
-    scopeCtx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    scopeCtx.strokeStyle = "rgba(148, 163, 184, 0.16)";
     scopeCtx.lineWidth = 1;
     scopeCtx.beginPath();
-    for (let i = 1; i < 8; i++) { const x = (w / 8) * i; scopeCtx.moveTo(x, 0); scopeCtx.lineTo(x, h); }
-    for (let j = 1; j < 6; j++) { const y = (h / 6) * j; scopeCtx.moveTo(0, y); scopeCtx.lineTo(w, y); }
+    for (let i = 1; i < 10; i++) { const x = (w / 10) * i; scopeCtx.moveTo(x, 0); scopeCtx.lineTo(x, h); }
+    for (let j = 1; j < 8; j++) { const y = (h / 8) * j; scopeCtx.moveTo(0, y); scopeCtx.lineTo(w, y); }
     scopeCtx.stroke();
 
-    scopeCtx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    scopeCtx.strokeStyle = "rgba(148, 163, 184, 0.42)";
+    scopeCtx.lineWidth = 1.5;
     scopeCtx.beginPath(); scopeCtx.moveTo(0, h / 2); scopeCtx.lineTo(w, h / 2); scopeCtx.stroke();
 
     const pxPerVolt = (h / 6) / state.scope.gainVDiv;
     const plotTrace = (buf, color) => {
       if (buf.length < 2) return;
       scopeCtx.strokeStyle = color;
-      scopeCtx.lineWidth = 2.2;
+      scopeCtx.lineWidth = 2.8;
+      scopeCtx.lineJoin = "round";
+      scopeCtx.lineCap = "round";
+      scopeCtx.shadowBlur = 7;
+      scopeCtx.shadowColor = color;
       scopeCtx.beginPath();
       for (let i = 0; i < buf.length; i++) {
-        const x = (i / 159) * w, y = h / 2 - buf[i] * pxPerVolt;
+        const x = (i / Math.max(1, buf.length - 1)) * w, y = h / 2 - buf[i] * pxPerVolt;
         if (i === 0) scopeCtx.moveTo(x, y); else scopeCtx.lineTo(x, y);
       }
       scopeCtx.stroke();
+      scopeCtx.shadowBlur = 0;
     };
 
     plotTrace(state.scope.ch1Buf, "#facc15");

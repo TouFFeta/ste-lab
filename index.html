@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/precision-studio.css?v=1" />
   <script>
     window.__STE_IS_MOBILE = window.matchMedia("(max-width: 820px)").matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (window.__STE_IS_MOBILE) document.addEventListener("DOMContentLoaded", () => document.querySelector(".tools-menu")?.removeAttribute("open"));
   </script>
 </head>
 <body data-mob-tab="board">
@@ -24,7 +25,9 @@
     </div>
   </div>
 
-  <div class="toolbar">
+  <details class="tools-menu" open>
+    <summary>⚙️ Outils</summary>
+    <div class="toolbar">
     <select id="presetSelect" class="select-input" title="Charger un montage type">
       <option value="">-- Montages types --</option>
       <option value="empty">Platine vide</option>
@@ -55,6 +58,7 @@
     <button id="viewModeBtn" class="btn" title="Basculer interface PC / Mobile">📱 Vue Mobile</button>
     <button id="clearBoardBtn" class="btn btn-danger" title="Tout effacer">🗑️ Vider</button>
   </div>
+  </details>
 </header>
 
 <div class="mobile-telemetry-bar mobile-only">
@@ -131,7 +135,7 @@
   </main>
 
   <section class="instruments-panel">
-    <div class="inst-card">
+    <div class="inst-card" id="psuCard">
       <div class="inst-header">
         <span>⚡ Alimentation DC / GBF</span>
         <button id="psuPowerBtn" class="mini-btn active">ON</button>
@@ -170,7 +174,7 @@
       </div>
     </div>
 
-    <div class="inst-card">
+    <div class="inst-card" id="dmmCard">
       <div class="inst-header">
         <span>📟 Multimètre Double Écran</span>
         <div class="mini-btns" id="dmmModeBtns">
@@ -200,14 +204,14 @@
       </div>
     </div>
 
-    <div class="inst-card">
+    <div class="inst-card" id="scopeCard">
       <div class="inst-header">
         <span>📈 Oscilloscope 2 Voies</span>
         <div class="mini-btns">
           <button id="scopeRunBtn" class="mini-btn active">RUN</button>
         </div>
       </div>
-      <canvas id="scopeCanvas" class="scope-canvas" width="320" height="140"></canvas>
+      <canvas id="scopeCanvas" class="scope-canvas" width="640" height="220" role="img" aria-label="Tracé des tensions mesurées sur les voies 1 et 2 de l’oscilloscope"></canvas>
       <div class="scope-stats">
         <span style="color:#facc15" id="scopeCh1Stat">CH1: 0.00 V</span>
         <span style="color:#22d3ee" id="scopeCh2Stat">CH2: 0.00 V</span>
