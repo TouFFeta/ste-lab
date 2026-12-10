@@ -21,6 +21,8 @@ const BASE_NODES = [];
     validBridges: [],
     topoCache: null,
     topoDirty: true,
+    simDirty: true,
+    steadyFrames: 0,
     nodeVoltagesByRoot: {},
     circuitAnalysis: { label: "En attente", cls: "topo-open", relations: {} },
     domCache: { dmm: "", dmmIdeal: "", psuI: "", psuLim: "", alerts: "", ch1: "", ch2: "" }
@@ -36,8 +38,13 @@ const BASE_NODES = [];
   const topoBadge = document.getElementById("topoBadge");
   const nodeTooltip = document.getElementById("nodeTooltip");
   const toastEl = document.getElementById("toast");
+  const wsEl = document.querySelector(".workspace");
+  const instJackMap = {};
+  document.querySelectorAll(".inst-jack[data-jack]").forEach(el => { instJackMap[el.dataset.jack] = el; });
+  const moduleElMap = new Map();
 
-  function markTopologyDirty() { state.topoDirty = true; }
+  function markTopologyDirty() { state.topoDirty = true; state.simDirty = true; state.steadyFrames = 0; }
+  function markSimDirty() { state.simDirty = true; state.steadyFrames = 0; }
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -228,6 +235,25 @@ function renderLibrary() {
     nodeTooltip.style.display = "block";
   }
 
+
+  boardGrid.addEventListener("pointerover", (e) => {
+    const sock = e.target.closest(".socket");
+    if (sock && !dragState && sock.dataset.block !== undefined) {
+      highlightEquipotentialBlock(parseInt(sock.dataset.block, 10), e.clientX, e.clientY);
+    }
+  });
+  boardGrid.addEventListener("pointerout", (e) => {
+    if (e.target.closest(".socket")) highlightEquipotentialBlock(null);
+  });
+  boardGrid.addEventListener("click", (e) => {
+    const sock = e.target.closest(".socket");
+    if (!sock) return;
+    e.stopPropagation();
+    const blockIdx = parseInt(sock.dataset.block, 10);
+    if (state.activeCableColor) handleCableEndpointClick(sock.dataset.socketId);
+    else highlightEquipotentialBlock(blockIdx, e.clientX, e.clientY);
+  });
+
   function renderBoard() {
     boardGrid.innerHTML = "";
     const layout = getBlockSocketsLayout(state.face);
@@ -259,13 +285,7 @@ function renderLibrary() {
           sockEl.dataset.socketId = sockId;
           sockEl.dataset.block = blockIdx;
 
-          sockEl.addEventListener("mouseenter", (e) => { if (!dragState) highlightEquipotentialBlock(blockIdx, e.clientX, e.clientY); });
-          sockEl.addEventListener("mouseleave", () => highlightEquipotentialBlock(null));
-          sockEl.addEventListener("click", (e) => {
-            e.stopPropagation();
-            if (state.activeCableColor) handleCableEndpointClick(sockId);
-            else highlightEquipotentialBlock(blockIdx, e.clientX, e.clientY);
-          });
+
           blockEl.appendChild(sockEl);
         });
         boardGrid.appendChild(blockEl);
@@ -476,6 +496,7 @@ function renderLibrary() {
 
   function renderPlacedModules() {
     modulesLayer.innerHTML = "";
+    moduleElMap.clear();
     state.modules.forEach(mod => {
       const a = state.socketCoords[mod.sockA], b = state.socketCoords[mod.sockB];
       if (!a || !b) return;
@@ -518,6 +539,7 @@ function renderLibrary() {
       el.addEventListener("pointerdown", (e) => { if (e.button === 0) startExistingModuleDrag(e, mod); });
       el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); rotateModule(mod); });
       modulesLayer.appendChild(el);
+      moduleElMap.set(mod.id, el);
     });
   }
 
@@ -577,11 +599,11 @@ function renderLibrary() {
     document.getElementById("inspDelBtn").onclick = () => removeModule(mod.id);
 
     const potSlider = document.getElementById("inspPotSlider");
-    if (potSlider) potSlider.oninput = () => { mod.ratio = parseFloat(potSlider.value); renderInspector(); };
+    if (potSlider) potSlider.oninput = () => { mod.ratio = parseFloat(potSlider.value); markSimDirty(); renderInspector(); };
     const swBtn = document.getElementById("inspSwitchBtn");
     if (swBtn) swBtn.onclick = () => { mod.closed = !mod.closed; markTopologyDirty(); renderPlacedModules(); renderInspector(); };
     const ldrSlider = document.getElementById("inspLdrSlider");
-    if (ldrSlider) ldrSlider.oninput = () => { mod.light = parseFloat(ldrSlider.value); renderInspector(); };
+    if (ldrSlider) ldrSlider.oninput = () => { mod.light = parseFloat(ldrSlider.value); markSimDirty(); renderInspector(); };
     const fuseBtn = document.getElementById("inspFuseBtn");
     if (fuseBtn) fuseBtn.onclick = () => { mod.blown = false; mod.overloaded = false; markTopologyDirty(); renderPlacedModules(); renderInspector(); };
   }
@@ -652,8 +674,8 @@ function renderLibrary() {
     return k;
   }
 
-  function getEndpointClientPos(endpointId) {
-    const wsRect = document.querySelector(".workspace").getBoundingClientRect();
+  function getEndpointClientPos(endpointId, cachedWsRect = null) {
+    const wsRect = cachedWsRect || wsEl.getBoundingClientRect();
     if (endpointId.startsWith("S:")) {
       const el = state.socketCoords[endpointId]?.el;
       if (!el) return null;
@@ -662,7 +684,7 @@ function renderLibrary() {
       return { x: r.left + r.width / 2 - wsRect.left, y: r.top + r.height / 2 - wsRect.top };
     }
     if (endpointId.startsWith("J:")) {
-      const el = document.querySelector(`.inst-jack[data-jack="${endpointId.slice(2)}"]`);
+      const el = instJackMap[endpointId.slice(2)];
       if (!el) return null;
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return null;
@@ -671,69 +693,145 @@ function renderLibrary() {
     return null;
   }
 
+  function buildRoundedPolyPath(pts, r = 7) {
+    if (pts.length < 2) return "";
+    // Remove collinear/duplicate points
+    const clean = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const prev = clean[clean.length - 1];
+      if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) > 0.5) clean.push(pts[i]);
+    }
+    if (clean.length < 2) return "";
+    let d = `M ${clean[0].x.toFixed(1)} ${clean[0].y.toFixed(1)}`;
+    for (let i = 1; i < clean.length - 1; i++) {
+      const p0 = clean[i - 1], p1 = clean[i], p2 = clean[i + 1];
+      const dx1 = p1.x - p0.x, dy1 = p1.y - p0.y;
+      const dx2 = p2.x - p1.x, dy2 = p2.y - p1.y;
+      const l1 = Math.hypot(dx1, dy1), l2 = Math.hypot(dx2, dy2);
+      const rad = Math.min(r, l1 / 2, l2 / 2);
+      if (rad < 1) {
+        d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+      } else {
+        const ax = p1.x - (dx1 / l1) * rad, ay = p1.y - (dy1 / l1) * rad;
+        const bx = p1.x + (dx2 / l2) * rad, by = p1.y + (dy2 / l2) * rad;
+        d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+      }
+    }
+    const last = clean[clean.length - 1];
+    d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+    return d;
+  }
+
+  function getBoardRowGutters(wsRect) {
+    const blocks = boardGrid.children;
+    if (blocks.length < 24) return [];
+    const rowRects = [0, 6, 12, 18].map(idx => blocks[idx].getBoundingClientRect());
+    const gutters = [rowRects[0].top - wsRect.top - 8];
+    for (let r = 0; r < 3; r++) {
+      gutters.push(((rowRects[r].bottom + rowRects[r + 1].top) / 2) - wsRect.top);
+    }
+    gutters.push(rowRects[3].bottom - wsRect.top + 8);
+    return gutters;
+  }
+
+  function nearestGutter(y, gutters, offset = 0) {
+    if (!gutters.length) return y + 18;
+    let best = gutters[0], bestD = Math.abs(y - gutters[0]);
+    for (let i = 1; i < gutters.length; i++) {
+      const d = Math.abs(y - gutters[i]);
+      if (d < bestD) { bestD = d; best = gutters[i]; }
+    }
+    return best + offset;
+  }
+
   function renderCables() {
     cablesSvg.innerHTML = "";
+    cablesSvg.classList.remove("has-hover");
     const colorMap = { red: "#dc2626", blue: "#2563eb", black: "#181c22" };
     const mode = state.cableDisplayMode;
-    const wireOpacity = mode === "ghost" ? "0.22" : "0.88";
+    const wireOpacity = mode === "ghost" ? "0.22" : "0.9";
 
     const wsEl = document.querySelector(".workspace");
     const wsRect = wsEl ? wsEl.getBoundingClientRect() : { left: 0, top: 0 };
     const chassisRect = document.getElementById("leyboldChassis")?.getBoundingClientRect();
-    const boardBottom = chassisRect ? (chassisRect.bottom - wsRect.top + 14) : 520;
-    const boardRight = chassisRect ? (chassisRect.right - wsRect.left + 14) : 700;
+    const boardRight = chassisRect ? (chassisRect.right - wsRect.left + 12) : 700;
+    const gutters = getBoardRowGutters(wsRect);
 
     state.cables.forEach((cable, idx) => {
-      const p1 = getEndpointClientPos(cable.from);
-      const p2 = getEndpointClientPos(cable.to);
+      const p1 = getEndpointClientPos(cable.from, wsRect);
+      const p2 = getEndpointClientPos(cable.to, wsRect);
       if (!p1 && !p2) return;
       const strokeCol = colorMap[cable.color] || "#dc2626";
 
-      if (mode !== "plugs" && p1 && p2) {
+      const grp = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      grp.setAttribute("class", "wire-group" + (mode === "plugs" ? " plug-only-wire" : ""));
+      grp.style.opacity = wireOpacity;
+
+      const setHover = (on) => {
+        if (on) {
+          cablesSvg.classList.add("has-hover");
+          grp.classList.add("is-hovered");
+        } else {
+          cablesSvg.classList.remove("has-hover");
+          grp.classList.remove("is-hovered");
+        }
+      };
+
+      if (p1 && p2) {
         const isToInst = cable.from.startsWith("J:") || cable.to.startsWith("J:");
-        let d;
+        const laneOffset = ((idx % 5) - 2) * 3.5;
+        let pts;
         if (isToInst && window.innerWidth > 820) {
           const boardPt = cable.from.startsWith("S:") ? p1 : p2;
           const instPt = cable.from.startsWith("J:") ? p1 : p2;
-          const laneOffset = (idx % 5) * 7;
-          const c1x = Math.min(boardRight + laneOffset, boardPt.x + 40);
-          const c1y = Math.max(boardBottom + laneOffset, boardPt.y + 85);
-          const c2x = Math.max(boardRight + laneOffset, instPt.x - 95);
-          const c2y = instPt.y + 55 + laneOffset;
-          d = `M ${boardPt.x} ${boardPt.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${instPt.x} ${instPt.y}`;
+          const gy = nearestGutter(boardPt.y, gutters, laneOffset);
+          const exitX = boardRight + ((idx % 5) * 6);
+          pts = [
+            boardPt,
+            { x: boardPt.x, y: gy },
+            { x: exitX, y: gy },
+            { x: exitX, y: instPt.y },
+            instPt
+          ];
         } else {
-          const dx = p2.x - p1.x, dy = p2.y - p1.y;
-          const sag = Math.min(90, 28 + Math.hypot(dx, dy) * 0.22);
-          d = `M ${p1.x} ${p1.y} C ${p1.x + dx * 0.25} ${p1.y + dy * 0.25 + sag}, ${p1.x + dx * 0.75} ${p1.y + dy * 0.75 + sag}, ${p2.x} ${p2.y}`;
+          const gy = nearestGutter((p1.y + p2.y) / 2, gutters, laneOffset);
+          pts = [
+            p1,
+            { x: p1.x, y: gy },
+            { x: p2.x, y: gy },
+            p2
+          ];
         }
+        const d = buildRoundedPolyPath(pts, 7);
 
         const shadow = document.createElementNS("http://www.w3.org/2000/svg", "path");
         shadow.setAttribute("d", d);
         shadow.setAttribute("fill", "none");
-        shadow.setAttribute("stroke", "rgba(0,0,0,0.4)");
-        shadow.setAttribute("stroke-width", "5");
+        shadow.setAttribute("stroke", "rgba(0,0,0,0.42)");
+        shadow.setAttribute("stroke-width", "4.8");
         shadow.setAttribute("stroke-linecap", "round");
-        shadow.setAttribute("opacity", wireOpacity);
-        cablesSvg.appendChild(shadow);
+        grp.appendChild(shadow);
 
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         path.setAttribute("d", d);
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", strokeCol);
-        path.setAttribute("stroke-width", "3.2");
+        path.setAttribute("stroke-width", "2.8");
         path.setAttribute("stroke-linecap", "round");
-        path.setAttribute("opacity", wireOpacity);
-        path.setAttribute("class", "cable-hit");
+        path.setAttribute("class", "cable-hit wire-main");
         const removeCable = (ev) => {
           ev.preventDefault();
           state.cables = state.cables.filter(c => c.id !== cable.id);
           markTopologyDirty();
           renderCables();
         };
+        path.addEventListener("pointerenter", () => setHover(true));
+        path.addEventListener("pointerleave", () => setHover(false));
         path.addEventListener("click", removeCable);
         path.addEventListener("contextmenu", removeCable);
-        cablesSvg.appendChild(path);
+        grp.appendChild(path);
       }
+      cablesSvg.appendChild(grp);
 
       [
         { pt: p1, other: cable.to, self: cable.from },
@@ -749,6 +847,8 @@ function renderLibrary() {
         plug.setAttribute("stroke-width", "1.4");
         plug.style.pointerEvents = "auto";
         plug.style.cursor = "pointer";
+        plug.addEventListener("pointerenter", () => setHover(true));
+        plug.addEventListener("pointerleave", () => setHover(false));
         plug.addEventListener("click", (e) => {
           e.stopPropagation();
           state.cables = state.cables.filter(c => c.id !== cable.id);
@@ -770,8 +870,7 @@ function renderLibrary() {
     });
   }
 
-  
-const scopeCanvas = document.getElementById("scopeCanvas");
+  const scopeCanvas = document.getElementById("scopeCanvas");
   const scopeCtx = scopeCanvas.getContext("2d");
 
   function drawScope() {
@@ -811,64 +910,85 @@ const scopeCanvas = document.getElementById("scopeCanvas");
     if (ch2Txt !== state.domCache.ch2) { state.domCache.ch2 = ch2Txt; document.getElementById("scopeCh2Stat").textContent = ch2Txt; }
   }
 
-  function tick() {
-    if (!document.hidden) {
-      const dt = (state.scope.timeMsDiv / 1000) * 0.12;
-      state.simTime += dt;
-      stepSimulation(dt);
-
-      if (state.dmm.reading !== state.domCache.dmm) {
-        state.domCache.dmm = state.dmm.reading;
-        document.getElementById("dmmReadout").textContent = state.dmm.reading;
-        const mobDmm = document.getElementById("mobDmmDisplay");
-        if (mobDmm) mobDmm.textContent = state.dmm.reading;
+  let lastTickTs = 0;
+  function tick(now = 0) {
+    const minFrameMs = window.__STE_IS_MOBILE ? 42 : 16;
+    if (!document.hidden && (now - lastTickTs >= minFrameMs)) {
+      lastTickTs = now;
+      const isDc = !state.psu.on || state.psu.wave === "dc";
+      let hasReactive = false;
+      for (let i = 0; i < state.modules.length; i++) {
+        const t = state.modules[i].spec.type;
+        if (t === "capacitor" || t === "capacitor_np" || t === "inductor") { hasReactive = true; break; }
       }
-      if (state.dmm.idealReading !== state.domCache.dmmIdeal) {
-        state.domCache.dmmIdeal = state.dmm.idealReading;
-        document.getElementById("dmmIdealReadout").textContent = state.dmm.idealReading;
-        const mobIdeal = document.getElementById("mobDmmIdealDisplay");
-        if (mobIdeal) mobIdeal.textContent = "Idéal: " + state.dmm.idealReading;
-      }
+      const needSim = !isDc || hasReactive || state.topoDirty || state.simDirty || state.steadyFrames < 3;
 
-      const ma = state.psu.current * 1000;
-      const psuTxt = Math.abs(ma) >= 1000 ? (ma / 1000).toFixed(2) + " A" : ma.toFixed(1) + " mA";
-      if (psuTxt !== state.domCache.psuI) { state.domCache.psuI = psuTxt; document.getElementById("psuCurrentVal").textContent = psuTxt; }
+      if (needSim) {
+        const dt = (state.scope.timeMsDiv / 1000) * 0.12;
+        state.simTime += dt;
+        stepSimulation(dt);
+        state.simDirty = false;
+        state.steadyFrames++;
 
-      const limTxt = state.psu.limiting ? "CC (LIMITE 1 A)" : "CV (1.0 A max)";
-      if (limTxt !== state.domCache.psuLim) {
-        state.domCache.psuLim = limTxt;
-        const limitBadge = document.getElementById("psuLimitBadge");
-        limitBadge.textContent = limTxt;
-        limitBadge.style.color = state.psu.limiting ? "#ef4444" : "#10b981";
-      }
+        if (state.dmm.reading !== state.domCache.dmm) {
+          state.domCache.dmm = state.dmm.reading;
+          document.getElementById("dmmReadout").textContent = state.dmm.reading;
+          const mobDmm = document.getElementById("mobDmmDisplay");
+          if (mobDmm) mobDmm.textContent = state.dmm.reading;
+        }
+        if (state.dmm.idealReading !== state.domCache.dmmIdeal) {
+          state.domCache.dmmIdeal = state.dmm.idealReading;
+          document.getElementById("dmmIdealReadout").textContent = state.dmm.idealReading;
+          const mobIdeal = document.getElementById("mobDmmIdealDisplay");
+          if (mobIdeal) mobIdeal.textContent = "Idéal: " + state.dmm.idealReading;
+        }
 
-      state.modules.forEach(mod => {
-        if (mod.spec.type === "led" || mod.overloaded) {
-          const el = modulesLayer.querySelector(`.ste-module[data-id="${mod.id}"]`);
-          if (el) {
-            el.classList.toggle("overloaded", !!mod.overloaded);
-            if (mod.spec.type === "led") {
-              const glow = Math.min(1, Math.max(0, mod.lastI / 0.018));
-              const c = mod.spec.color === "green" ? "16, 185, 129" : "239, 68, 68";
-              el.style.filter = glow > 0.02 ? `drop-shadow(0 0 ${Math.round(4 + glow * 14)}px rgba(${c}, ${glow}))` : "";
+        const ma = state.psu.current * 1000;
+        const psuTxt = Math.abs(ma) >= 1000 ? (ma / 1000).toFixed(2) + " A" : ma.toFixed(1) + " mA";
+        if (psuTxt !== state.domCache.psuI) { state.domCache.psuI = psuTxt; document.getElementById("psuCurrentVal").textContent = psuTxt; }
+
+        const limTxt = state.psu.limiting ? "CC (LIMITE 1 A)" : "CV (1.0 A max)";
+        if (limTxt !== state.domCache.psuLim) {
+          state.domCache.psuLim = limTxt;
+          const limitBadge = document.getElementById("psuLimitBadge");
+          limitBadge.textContent = limTxt;
+          limitBadge.style.color = state.psu.limiting ? "#ef4444" : "#10b981";
+        }
+
+        state.modules.forEach(mod => {
+          if (mod.spec.type === "led" || mod.spec.type === "lamp" || mod.overloaded) {
+            const el = moduleElMap.get(mod.id);
+            if (el) {
+              el.classList.toggle("overloaded", !!mod.overloaded);
+              if (mod.spec.type === "led" || mod.spec.type === "lamp") {
+                const glow = mod.spec.type === "led"
+                  ? Math.min(1, Math.max(0, mod.lastI / 0.018))
+                  : Math.min(1, Math.sqrt(Math.max(0, mod.lastP / (mod.spec.power || 1))));
+                if (Math.abs((mod._lastGlow || 0) - glow) > 0.04) {
+                  mod._lastGlow = glow;
+                  el.innerHTML = buildModuleVisualHtml(mod.spec, mod.rot, mod.closed, glow, mod.blown);
+                }
+              }
+            }
+          }
+        });
+
+        if (state.selectedModuleId) {
+          const mod = state.modules.find(m => m.id === state.selectedModuleId);
+          if (mod && !document.activeElement?.id?.startsWith("insp")) {
+            const bolds = inspectorBar.querySelectorAll("b");
+            if (bolds.length >= 3) {
+              bolds[0].textContent = (mod.lastV || 0).toFixed(2) + " V";
+              bolds[1].textContent = Math.abs(mod.lastI || 0) >= 1 ? (mod.lastI || 0).toFixed(2) + " A" : ((mod.lastI || 0) * 1000).toFixed(1) + " mA";
+              bolds[2].textContent = ((mod.lastP || 0) * 1000).toFixed(1) + " mW";
+              bolds[2].style.color = mod.overloaded ? "#f87171" : "#fff";
             }
           }
         }
-      });
-
-      if (state.selectedModuleId) {
-        const mod = state.modules.find(m => m.id === state.selectedModuleId);
-        if (mod && !document.activeElement?.id?.startsWith("insp")) {
-          const bolds = inspectorBar.querySelectorAll("b");
-          if (bolds.length >= 3) {
-            bolds[0].textContent = (mod.lastV || 0).toFixed(2) + " V";
-            bolds[1].textContent = Math.abs(mod.lastI || 0) >= 1 ? (mod.lastI || 0).toFixed(2) + " A" : ((mod.lastI || 0) * 1000).toFixed(1) + " mA";
-            bolds[2].textContent = ((mod.lastP || 0) * 1000).toFixed(1) + " mW";
-            bolds[2].style.color = mod.overloaded ? "#f87171" : "#fff";
-          }
+        if (!window.__STE_IS_MOBILE || document.body.dataset.mobTab === "scope") {
+          drawScope();
         }
       }
-      drawScope();
     }
     requestAnimationFrame(tick);
   }
@@ -884,19 +1004,19 @@ const scopeCanvas = document.getElementById("scopeCanvas");
     btn.addEventListener("click", () => {
       document.querySelectorAll("#psuWaveBtns .mini-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      state.psu.wave = btn.dataset.wave;
+      state.psu.wave = btn.dataset.wave; markSimDirty();
       document.getElementById("psuFreqRow").style.display = state.psu.wave === "dc" ? "none" : "flex";
       document.getElementById("psuVoltLabel").textContent = state.psu.wave === "dc" ? "Tension :" : "Amplitude :";
     });
   });
 
   document.getElementById("psuVoltSlider").addEventListener("input", (e) => {
-    state.psu.voltage = parseFloat(e.target.value);
+    state.psu.voltage = parseFloat(e.target.value); markSimDirty();
     document.getElementById("psuVoltVal").textContent = state.psu.voltage.toFixed(1) + " V";
   });
 
   document.getElementById("psuFreqSlider").addEventListener("input", (e) => {
-    state.psu.freq = parseInt(e.target.value, 10);
+    state.psu.freq = parseInt(e.target.value, 10); markSimDirty();
     document.getElementById("psuFreqVal").textContent = state.psu.freq + " Hz";
   });
 
@@ -912,7 +1032,7 @@ const scopeCanvas = document.getElementById("scopeCanvas");
   });
 
   document.getElementById("scopeRunBtn").addEventListener("click", (e) => {
-    state.scope.run = !state.scope.run;
+    state.scope.run = !state.scope.run; markSimDirty();
     e.target.textContent = state.scope.run ? "RUN" : "PAUSE";
     e.target.classList.toggle("active", state.scope.run);
   });
@@ -1094,6 +1214,7 @@ const scopeCanvas = document.getElementById("scopeCanvas");
         renderPlacedModules();
         renderAvailableSlots();
         renderCables();
+        if (btn.dataset.tab === "scope") drawScope();
       });
     });
   });
@@ -1101,7 +1222,8 @@ const scopeCanvas = document.getElementById("scopeCanvas");
   const mobZoomBtn = document.getElementById("mobZoomBtn");
   const boardViewport = document.getElementById("boardScrollViewport");
   if (boardViewport) {
-    boardViewport.addEventListener("scroll", () => renderCables(), { passive: true });
+    let _scrollRaf = 0;
+    boardViewport.addEventListener("scroll", () => { if (_scrollRaf) return; _scrollRaf = requestAnimationFrame(() => { _scrollRaf = 0; renderCables(); }); }, { passive: true });
   }
   if (mobZoomBtn && boardViewport) {
     mobZoomBtn.addEventListener("click", () => {
@@ -1131,8 +1253,10 @@ const scopeCanvas = document.getElementById("scopeCanvas");
     viewModeBtn.addEventListener("click", () => {
       const nextMobile = !window.__STE_IS_MOBILE;
       window.__STE_IS_MOBILE = nextMobile;
-      const link = document.getElementById("deviceStylesheet");
-      if (link) link.href = nextMobile ? "css/mobile.css?v=3" : "css/desktop.css?v=3";
+      const deskSheet = document.getElementById("desktopStylesheet");
+      const mobSheet = document.getElementById("mobileStylesheet");
+      if (deskSheet) deskSheet.media = nextMobile ? "not all" : "all";
+      if (mobSheet) mobSheet.media = nextMobile ? "all" : "not all";
       viewModeBtn.textContent = nextMobile ? "🖥️ Vue PC" : "📱 Vue Mobile";
       setTimeout(() => {
         updateSocketCoordinates();

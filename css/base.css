@@ -821,3 +821,23 @@
       stroke-linejoin: round;
       pointer-events: none;
     }
+
+    .wire-group { transition: opacity 0.12s ease; }
+    .cables-svg.has-hover .wire-group:not(.is-hovered) { opacity: 0.15 !important; }
+    .wire-group.is-hovered { opacity: 1 !important; filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.55)); }
+    .wire-group.is-hovered .wire-main { stroke-width: 4.2 !important; }
+    .wire-group.plug-only-wire { display: none; }
+    .wire-group.plug-only-wire.is-hovered { display: inline !important; opacity: 0.95 !important; }
+
+    button, .btn, .mini-btn, .mob-tab-btn, .lib-item, .select-input {
+      touch-action: manipulation;
+    }
+    .panel, .inst-card, .node-block {
+      contain: layout style;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }

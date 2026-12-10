@@ -4,17 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>STE-Lab · Platine LEYBOLD STE 576 74</title>
-  <link rel="stylesheet" href="css/base.css?v=3" />
+  <link rel="stylesheet" href="css/base.css?v=5" />
+  <link rel="stylesheet" href="css/desktop.css?v=5" media="(min-width: 821px)" id="desktopStylesheet" />
+  <link rel="stylesheet" href="css/mobile.css?v=5" media="(max-width: 820px)" id="mobileStylesheet" />
   <script>
-    (function () {
-      var isMob = window.matchMedia("(max-width: 820px)").matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      window.__STE_IS_MOBILE = isMob;
-      var link = document.createElement("link");
-      link.id = "deviceStylesheet";
-      link.rel = "stylesheet";
-      link.href = isMob ? "css/mobile.css?v=3" : "css/desktop.css?v=3";
-      document.head.appendChild(link);
-    })();
+    window.__STE_IS_MOBILE = window.matchMedia("(max-width: 820px)").matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   </script>
 </head>
 <body data-mob-tab="board">
@@ -249,8 +243,8 @@
 
 <div id="nodeTooltip" class="node-tooltip"></div>
 <div id="toast" class="toast"></div>
-<script defer src="js/catalog.js?v=3"></script>
-<script defer src="js/solver.js?v=3"></script>
-<script defer src="js/app.js?v=3"></script>
+<script defer src="js/catalog.js?v=5"></script>
+<script defer src="js/solver.js?v=5"></script>
+<script defer src="js/app.js?v=5"></script>
 </body>
 </html>

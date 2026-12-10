@@ -102,26 +102,49 @@ function endpointToBase(ep) { return ep.startsWith("S:") ? "B:" + ep.split(":")[
     state.topoDirty = false;
   }
 
-  function solveGaussian(A, b) {
-    const n = b.length, M = new Array(n);
-    for (let i = 0; i < n; i++) { const row = A[i].slice(); row.push(b[i]); M[i] = row; }
-    for (let col = 0; col < n; col++) {
-      let maxRow = col, maxVal = Math.abs(M[col][col]);
-      for (let r = col + 1; r < n; r++) { const v = Math.abs(M[r][col]); if (v > maxVal) { maxVal = v; maxRow = r; } }
-      if (maxVal < 1e-14) continue;
-      if (maxRow !== col) { const tmp = M[col]; M[col] = M[maxRow]; M[maxRow] = tmp; }
-      const pivot = M[col][col];
-      for (let c = col; c <= n; c++) M[col][c] /= pivot;
-      for (let r = 0; r < n; r++) {
-        if (r === col) continue;
-        const factor = M[r][col];
-        if (factor === 0) continue;
-        for (let c = col; c <= n; c++) M[r][c] -= factor * M[col][c];
+  const _mnaPool = { cap: 0, A: [], z: null, x: null };
+  function getMnaBuffers(n) {
+    if (_mnaPool.cap < n) {
+      _mnaPool.cap = n;
+      _mnaPool.A = Array.from({ length: n }, () => new Float64Array(n));
+      _mnaPool.z = new Float64Array(n);
+      _mnaPool.x = new Float64Array(n);
+    }
+    for (let i = 0; i < n; i++) {
+      _mnaPool.A[i].fill(0, 0, n);
+      _mnaPool.z[i] = 0;
+    }
+    return _mnaPool;
+  }
+
+  function solveGaussian(A, b, n = b.length) {
+    for (let i = 0; i < n; i++) {
+      let maxR = i, maxV = Math.abs(A[i][i]);
+      for (let r = i + 1; r < n; r++) {
+        const v = Math.abs(A[r][i]);
+        if (v > maxV) { maxV = v; maxR = r; }
+      }
+      if (maxV < 1e-14) continue;
+      if (maxR !== i) {
+        const tmp = A[i]; A[i] = A[maxR]; A[maxR] = tmp;
+        const tb = b[i]; b[i] = b[maxR]; b[maxR] = tb;
+      }
+      const piv = A[i][i];
+      for (let r = i + 1; r < n; r++) {
+        const f = A[r][i] / piv;
+        if (f === 0) continue;
+        for (let c = i + 1; c < n; c++) A[r][c] -= f * A[i][c];
+        b[r] -= f * b[i];
       }
     }
-    const res = new Array(n);
-    for (let i = 0; i < n; i++) res[i] = M[i][n];
-    return res;
+    const x = _mnaPool.x && _mnaPool.x.length >= n ? _mnaPool.x : new Float64Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = b[i];
+      for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c];
+      const d = A[i][i];
+      x[i] = (d > -1e-14 && d < 1e-14) ? 0 : s / d;
+    }
+    return x;
   }
 
   function getLdrR(mod) {
@@ -161,8 +184,7 @@ function endpointToBase(ep) { return ep.startsWith("S:") ? "B:" + ep.split(":")[
     let solution = vPrev;
 
     for (let iter = 0; iter < maxIter; iter++) {
-      const A = Array.from({ length: totalVars }, () => new Array(totalVars).fill(0));
-      const z = new Array(totalVars).fill(0);
+      const { A, z } = getMnaBuffers(totalVars);
       for (let i = 0; i < numNodes; i++) A[i][i] += 1e-9;
 
       const stampG = (n1, n2, g) => { if (n1 >= 0) A[n1][n1] += g; if (n2 >= 0) A[n2][n2] += g; if (n1 >= 0 && n2 >= 0) { A[n1][n2] -= g; A[n2][n1] -= g; } };
@@ -217,7 +239,7 @@ function endpointToBase(ep) { return ep.startsWith("S:") ? "B:" + ep.split(":")[
         A[k][k] -= 100; z[k] = 1.0;
       }
 
-      solution = solveGaussian(A, z);
+      solution = solveGaussian(A, z, totalVars);
       if (!hasNonLinear) break;
       let maxDiff = 0;
       for (let i = 0; i < numNodes; i++) { const d = Math.abs(solution[i] - vPrev[i]); if (d > maxDiff) maxDiff = d; vPrev[i] = vPrev[i] + 0.7 * (solution[i] - vPrev[i]); }
@@ -318,8 +340,7 @@ function endpointToBase(ep) { return ep.startsWith("S:") ? "B:" + ep.split(":")[
     let sol = vP;
 
     for (let it = 0; it < maxIt; it++) {
-      const A = Array.from({ length: tot }, () => new Array(tot).fill(0));
-      const z = new Array(tot).fill(0);
+      const { A, z } = getMnaBuffers(tot);
       for (let i = 0; i < nIdeal; i++) A[i][i] += 1e-11;
 
       const sG = (n1, n2, g) => { if (n1 >= 0) A[n1][n1] += g; if (n2 >= 0) A[n2][n2] += g; if (n1 >= 0 && n2 >= 0) { A[n1][n2] -= g; A[n2][n1] -= g; } };
@@ -354,7 +375,7 @@ function endpointToBase(ep) { return ep.startsWith("S:") ? "B:" + ep.split(":")[
       if (hasPsu) { const k = nIdeal; if (psuPos >= 0) { A[psuPos][k] += 1; A[k][psuPos] += 1; } if (psuNeg >= 0) { A[psuNeg][k] -= 1; A[k][psuNeg] -= 1; } z[k] = psuV; }
       if (addDmmSrc) { const k = nIdeal + (hasPsu ? 1 : 0); if (dmmP >= 0) { A[dmmP][k] += 1; A[k][dmmP] += 1; } if (dmmN >= 0) { A[dmmN][k] -= 1; A[k][dmmN] -= 1; } z[k] = isIdealOhm ? 1.0 : 0.0; }
 
-      sol = solveGaussian(A, z);
+      sol = solveGaussian(A, z, tot);
       if (!hasNonLinear) break;
       let md = 0;
       for (let i = 0; i < nIdeal; i++) { const d = Math.abs(sol[i] - vP[i]); if (d > md) md = d; vP[i] = vP[i] + 0.7 * (sol[i] - vP[i]); }

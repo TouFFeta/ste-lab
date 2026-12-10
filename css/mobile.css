@@ -252,3 +252,16 @@ body[data-mob-tab="scope"] #dmmCard { display: none; }
 
 .custom-res-box { min-width: 170px; }
 .lcd-value { font-size: 20px; }
+
+/* Optimisation GPU mobile : suppression des flous coûteux */
+header, .mobile-telemetry-bar, .status-strip, .inspector-bar, .ste-body {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.leybold-chassis {
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.7), 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.panel, .inst-card, .lib-item, .ste-body {
+  box-shadow: none !important;
+}
